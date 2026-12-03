@@ -74,6 +74,30 @@ export class FrameElement extends HTMLElement {
   }
 
   /**
+   * Gets the absolute URL for the frame's source.
+   */
+  get sourceURL() {
+    if (this.src) {
+      return new URL(this.src, this.ownerDocument.baseURI).href
+    }
+  }
+
+  /**
+   * Sets the frame's source to an absolute URL.
+   */
+  set sourceURL(value) {
+    if (value) {
+      this.setAttribute("src", new URL(value, this.ownerDocument.baseURI).href)
+    } else {
+      this.removeAttribute("src")
+    }
+  }
+
+  resolveURL(locatable) {
+    return new URL(locatable.toString(), this.sourceURL || this.ownerDocument.baseURI)
+  }
+
+  /**
    * Gets the refresh mode for the frame.
    */
   get refresh() {

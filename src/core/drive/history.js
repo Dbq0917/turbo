@@ -64,7 +64,7 @@ export class History {
     this.update(history.replaceState, location, restorationIdentifier)
   }
 
-  update(method, location, restorationIdentifier = uuid(), { documentIdentifier = uuid(), preserveState = false } = {}) {
+  update(method, location, restorationIdentifier = uuid(), { documentIdentifier = uuid(), preserveState = false, frames = null } = {}) {
     if (method === history.pushState) {
       // A router can create an entry without emitting popstate before a Drive visit leaves it.
       if (!this.#getEntryState(history.state)?.documentIdentifier) {
@@ -78,6 +78,7 @@ export class History {
 
     const state = preserveState && typeof history.state === "object" && history.state !== null ? { ...history.state } : {}
     state.turbo = { ...state.turbo, restorationIdentifier, restorationIndex: this.currentIndex, documentIdentifier }
+    if (frames) state.turbo.frames = frames
     method.call(history, state, "", location.href)
     this.location = location
     this.restorationIdentifier = restorationIdentifier
@@ -90,6 +91,14 @@ export class History {
 
   get entryDocumentIdentifier() {
     return this.#entryDocumentIdentifier
+  }
+
+  get frames() {
+    return this.#getEntryState(history.state)?.frames || {}
+  }
+
+  frameLocationFor(frame) {
+    return this.frames[frame.id]
   }
 
   adoptDocument(documentIdentifier) {

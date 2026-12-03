@@ -11,6 +11,7 @@ import {
   uuid,
   getHistoryMethodForAction,
   getVisitAction,
+  getLinkHrefString,
   removeTemporaryElementsFrom
 } from "../../util"
 import { FormSubmission, FormSubmissionState } from "../drive/form_submission"
@@ -55,6 +56,7 @@ export class FrameController {
   connect() {
     if (!this.#connected) {
       this.#connected = true
+      this.#restoreSourceURLFromHistory()
       if (this.loadingStyle == FrameLoadingStyle.lazy) {
         this.#observeLazyLoad()
       } else {
@@ -555,11 +557,15 @@ export class FrameController {
 
   #navigateFrame(element, url, submitter) {
     const frame = this.#findFrameElement(element, submitter)
+    const sourceFrame = element.closest("turbo-frame")
+    const href = getLinkHrefString(element)
+    const locationFrame = sourceFrame instanceof FrameElement ? sourceFrame : frame
+    const location = href ? locationFrame.resolveURL(href) : expandURL(url)
 
     frame.delegate.proposeVisitIfNavigatedWithAction(frame, getVisitAction(submitter, element, frame))
 
     this.#withCurrentNavigationElement(element, () => {
-      frame.src = url
+      frame.src = location.href
     })
   }
 
@@ -575,7 +581,8 @@ export class FrameController {
 
       if (document.body === proposedVisit.liveSnapshot.element && !pageVisit?.historyChanged) {
         const method = getHistoryMethodForAction(proposedVisit.action)
-        session.history.update(method, proposedVisit.location, proposedVisit.restorationIdentifier)
+        const frames = { ...session.history.frames, [this.id]: proposedVisit.location.href }
+        session.history.update(method, proposedVisit.location, proposedVisit.restorationIdentifier, { frames })
         proposedVisit.documentIdentifier = session.history.entryDocumentIdentifier
         proposedVisit.historyChanged = true
         if (pageVisit) session.view.lastRenderedLocation = proposedVisit.location
@@ -808,14 +815,12 @@ export class FrameController {
   }
 
   get sourceURL() {
-    if (this.element.src) {
-      return this.element.src
-    }
+    return this.element.sourceURL
   }
 
   set sourceURL(sourceURL) {
     this.#ignoringChangesToAttribute("src", () => {
-      this.element.src = sourceURL ?? null
+      this.element.sourceURL = sourceURL ?? null
     })
   }
 
@@ -851,6 +856,13 @@ export class FrameController {
 
   #isIgnoringChangesTo(attributeName) {
     return this.#ignoredAttributes.has(attributeName)
+  }
+
+  #restoreSourceURLFromHistory() {
+    const frameLocation = session.history.frameLocationFor(this.element)
+    if (!this.element.src && frameLocation) {
+      this.sourceURL = frameLocation
+    }
   }
 
   #ignoringChangesToAttribute(attributeName, callback) {

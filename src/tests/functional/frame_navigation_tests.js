@@ -111,6 +111,48 @@ test("navigating back after promoting a frame-only response restores the origina
   await expect(frameHeading).not.toBeAttached()
 })
 
+test("a redirected frame navigation uses the landing URL for history and relative links", async ({ page }) => {
+  const destinationPath = "/src/tests/fixtures/frames/redirected_frame.html"
+  const relativePath = "/src/tests/fixtures/frames/redirected_frame_next.html"
+
+  await page.goto(frameNavigationPath)
+  await page.route("**/__turbo/redirect**", (route) => {
+    return route.fulfill({ status: 302, headers: { location: destinationPath } })
+  })
+  await page.evaluate(() => {
+    const base = document.createElement("base")
+    base.href = "/"
+    document.head.prepend(base)
+    document.querySelector("#frame").setAttribute("data-turbo-action", "advance")
+  })
+
+  const initialHistoryLength = await page.evaluate(() => history.length)
+  await page.click("#link-to-redirecting-frame")
+  await nextEventOnTarget(page, "frame", "turbo:frame-load")
+
+  await expect(page).toHaveURL(new URL(destinationPath, page.url()).href)
+  await expect(page.locator("#frame h2")).toHaveText("Frame redirected")
+  await expect(page.locator("#frame")).toHaveAttribute("src", new URL(destinationPath, page.url()).href)
+  expect(await page.evaluate(() => history.length)).toEqual(initialHistoryLength + 1)
+  expect(await page.evaluate(() => history.state.turbo.frames.frame)).toEqual(new URL(destinationPath, page.url()).href)
+
+  const relativeRequest = page.waitForRequest((request) => new URL(request.url()).pathname === relativePath)
+  await page.click("#relative-frame-link")
+  await relativeRequest
+  await nextEventOnTarget(page, "frame", "turbo:frame-load")
+
+  await expect(page).toHaveURL(new URL(relativePath, page.url()).href)
+  await expect(page.locator("#frame h2")).toHaveText("Frame redirected next")
+  await expect(page.locator("#frame")).toHaveAttribute("src", new URL(relativePath, page.url()).href)
+  expect(await page.evaluate(() => history.length)).toEqual(initialHistoryLength + 2)
+
+  await page.goBack()
+  await expect(page).toHaveURL(new URL(destinationPath, page.url()).href)
+  await expect(page.locator("#frame h2")).toHaveText("Frame redirected")
+  await expect(page.locator("#frame")).toHaveAttribute("src", new URL(destinationPath, page.url()).href)
+  expect(await page.evaluate(() => history.state.turbo.frames.frame)).toEqual(new URL(destinationPath, page.url()).href)
+})
+
 test("frame navigation emits fetch-request-error event when offline", async ({ page }) => {
   const errors = []
   page.on("pageerror", (error) => errors.push(error))
